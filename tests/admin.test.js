@@ -78,7 +78,7 @@ test('buildOperations diffs approved pairs against raw punches', () => {
   assert.equal(ops.remove[0].dateTime, `${date}T10:01:00+05:30`);
 });
 
-test('half day: 3h45m–5h punched work is HALF_DAY, outside the band it is not', async () => {
+test('half day: 3h45m–4h30m punched work is HALF_DAY, outside the band it is not', async () => {
   const { resolveDay, presentDaysOf } = await import('../src/shared/engine.js');
   const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
   const D = '2026-12-07';
@@ -87,6 +87,8 @@ test('half day: 3h45m–5h punched work is HALF_DAY, outside the band it is not'
   const low = resolveDay({ date: D, punches: [P('14:00:00'), P('17:30:00')] }); // 3h30m
   assert.notEqual(low.status, 'HALF_DAY');
   const full = resolveDay({ date: D, punches: [P('10:00:00'), P('19:00:00')] }); // 9h
+  const over = resolveDay({ date: D, punches: [P('10:00:00'), P('16:00:00')] }); // 6h, above band
+  assert.notEqual(over.status, 'HALF_DAY');
   assert.notEqual(full.status, 'HALF_DAY');
   assert.equal(presentDaysOf([half, full]), 1.5);
 });

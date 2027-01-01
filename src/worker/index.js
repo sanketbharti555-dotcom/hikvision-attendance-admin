@@ -4,7 +4,7 @@
  * write-back, and monthly/yearly performance ranking. Public code only; private data in D1.
  */
 import { resolveDay, summarizeDays, presentDaysOf, toIST, timeToMinutes } from '../shared/engine.js';
-import { DEFAULT_RULE, WEIGHTS, effectiveRule, weekdayOf, datesBetween, workingDayCount, computePerformance } from '../shared/rules.js';
+import { DEFAULT_RULE, WEIGHTS, rankingFormula, effectiveRule, weekdayOf, datesBetween, workingDayCount, computePerformance } from '../shared/rules.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { buildOperations, flushWriteQueue, hasWriteCredentials, parseNativeMap } from './sheet-write.js';
 import { activeRoster, isRosterActive } from './roster.js';
@@ -419,7 +419,7 @@ export default {
         const range = await periodRange(url.searchParams);
         const force = url.searchParams.get('refresh') === '1';
         const rows = await computeRanking(env, range, force);
-        return json({ range, rows, weights: WEIGHTS }, 200, CORS);
+        return json({ range, rows, weights: WEIGHTS, formula: rankingFormula() }, 200, CORS);
       }
 
       // ---- Sync & write-back status / manual flush ----

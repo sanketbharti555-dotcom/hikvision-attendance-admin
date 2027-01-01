@@ -109,3 +109,5 @@ tbody tr:hover { background: rgba(56,189,248,.07); }
 .load-text { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 0 12px; padding: 5px 12px; border-radius: 999px; font-size: 12px; background: var(--card2); border: 1px solid rgba(148,163,184,.3); color: var(--text); box-shadow: 0 6px 18px var(--shadow); }
 .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(148,163,184,.35); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.formula-steps { margin: 0 0 0 18px; display: grid; gap: 6px; line-height: 1.5; font-size: 13px; }

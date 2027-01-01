@@ -417,6 +417,7 @@ function rDate(id) {
 async function loadPerformance(force = false) {
   const data = await api(`/api/performance?${periodQuery()}${force ? '&refresh=1' : ''}`);
   $('perfMeta').textContent = `(${data.range.period})`;
+  if (data.formula) $('formulaSteps').innerHTML = data.formula.steps.map((t) => `<li>${t}</li>`).join('');
   $('perfBody').innerHTML = data.rows.map((r) => `<tr class="perf-row" data-emp="${r.employee_id}" title="Open full personal dashboard">
     <td><strong>#${r.rank}</strong></td><td>${r.employee_id}</td><td>${r.name}</td><td>${r.department_id || '—'}</td>
     <td>${r.workingDays}</td><td>${r.presentDays}</td><td>${r.leaveDays}</td>
