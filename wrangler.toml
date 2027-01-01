@@ -14,7 +14,8 @@ database_name = "attendance-db"
 database_id = "f32e0d3c-5b94-4be2-b0fc-afc8edbdcb1c"
 
 [triggers]
-crons = ["0 * * * *"] # retry pending Google Sheet write-backs
+# crons paused until pending test queue rows are cleaned (avoid duplicate Sheet appends)
+crons = []
 
 # Secrets (never in this file):
 #   JWT_SECRET, ADMIN_KEY, ADMIN_PASSWORD_REQUIRED ("true"|"false")

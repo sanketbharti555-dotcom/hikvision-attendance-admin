@@ -84,7 +84,8 @@ async function writeViaSheetsApi(env, ops) {
     if (!del.ok) throw new Error(`Sheets delete failed: ${del.status} ${await del.text()}`);
   }
   if (ops.add.length) {
-    const rows = ops.add.map((r) => [r.employeeId, r.name, r.dateTime, r.verifyMode, r.deviceName, r.eventType]);
+    const cellNum = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : (v ?? ''));
+    const rows = ops.add.map((r) => [r.employeeId, r.name, r.dateTime, r.verifyMode, r.deviceName, cellNum(r.eventType)]);
     const app = await fetch(`${base}/values/${encodeURIComponent(SHEET_TAB)}:append?valueInputOption=RAW`, {
       method: 'POST', headers: h, body: JSON.stringify({ values: rows }),
     });
@@ -134,3 +135,5 @@ export async function flushWriteQueue(env, limit = 20) {
   }
   return { attempted: (pending.results || []).length, done, failed, configured: true };
 }
+
+
