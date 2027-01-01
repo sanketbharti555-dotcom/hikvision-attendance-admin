@@ -206,7 +206,94 @@ async function loadHolidays() {
     loadHolidays();
   });
   $('selectedDates').textContent = selectedHolidays.size ? `Selected: ${[...selectedHolidays].sort().join(', ')}` : 'Click dates to select holidays.';
+  await renderHolidayList();
 }
+
+async function renderHolidayList() {
+  const data = await api('/api/holidays');
+  const yr = String(calYear);
+  $('hYear').textContent = yr;
+  const rows = data.holidays.filter((h) => h.date.startsWith(yr));
+  $('holidayListBody').innerHTML = rows.map((h) => {
+    const dow = DAYS[new Date(h.date + 'T00:00:00Z').getUTCDay()];
+    return `<tr><td>${h.date}</td><td>${dow}</td><td>${h.name}</td><td><button data-hdel="${h.date}">Remove</button></td></tr>`;
+  }).join('') || `<tr><td colspan="4" class="muted">No holidays saved for ${yr}.</td></tr>`;
+  $('holidayListBody').querySelectorAll('[data-hdel]').forEach((b) => b.onclick = async () => {
+    await api(`/api/holidays?date=${b.dataset.hdel}`, { method: 'DELETE' }); await loadHolidays();
+  });
+}
+
+// ---- Bulk add by range ----
+async function addRange(ranges) {
+  const res = await api('/api/holidays/ranges', { method: 'POST', body: JSON.stringify({ ranges }) });
+  await loadHolidays();
+  return res;
+}
+$('addRangeBtn').onclick = async () => {
+  if (!$('rangeName').value || !$('rangeStart').value) { alert('Festival name aur start date bharo.'); return; }
+  const res = await addRange([{ name: $('rangeName').value, start: $('rangeStart').value, end: $('rangeEnd').value || $('rangeStart').value }]);
+  alert(`Saved ${res.days} day(s).`);
+  $('rangeName').value = ''; $('rangeStart').value = ''; $('rangeEnd').value = '';
+};
+
+// ---- Excel / CSV upload ----
+const HEAD = {
+  name: ['festival', 'name', 'holiday', 'त्योहार', 'त्योहार (festival)'],
+  start: ['start date', 'start', 'from', 'शुरू होने की तारीख (दिन)', 'शुरू होने की तारीख'],
+  end: ['end date', 'end', 'to', 'समाप्त होने की तारीख (दिन)', 'समाप्त होने की तारीख'],
+};
+const MONTHS_EN = { jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,
+  january:1,february:2,march:3,april:4,june:6,july:7,august:8,september:9,october:10,november:11,december:12 };
+function toIso(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
+  if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 86400 * 1000)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
+  const str = String(v).trim();
+  let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  m = str.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/); if (m) return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+  m = str.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/); if (m && MONTHS_EN[m[2].toLowerCase()]) return `${m[3]}-${pad(MONTHS_EN[m[2].toLowerCase()])}-${pad(+m[1])}`;
+  return '';
+}
+function findCol(headers, keys) {
+  const h = headers.map((x) => String(x || '').trim().toLowerCase());
+  for (const k of keys) { const i = h.findIndex((x) => x === k.toLowerCase() || x.startsWith(k.toLowerCase())); if (i >= 0) return i; }
+  return -1;
+}
+$('uploadHolidayBtn').onclick = async () => {
+  const file = $('holidayFile').files[0];
+  if (!file) { alert('Pehle Excel/CSV file choose karo.'); return; }
+  if (typeof XLSX === 'undefined') { alert('Excel library load nahi hui (internet check karo). CSV upload try karo.'); return; }
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+  const headers = rows[0] || [];
+  const ci = { name: findCol(headers, HEAD.name), start: findCol(headers, HEAD.start), end: findCol(headers, HEAD.end) };
+  if (ci.name < 0 || ci.start < 0) { alert('Columns nahi mile. Header me Festival, Start Date, End Date hona chahiye.'); return; }
+  const ranges = [], rejected = [];
+  for (const r of rows.slice(1)) {
+    const name = String(r[ci.name] || '').trim();
+    if (!name && !r[ci.start]) continue;
+    const start = toIso(r[ci.start]);
+    const end = ci.end >= 0 ? toIso(r[ci.end]) : '';
+    if (!name || !start) { rejected.push(name || '(no name)'); continue; }
+    ranges.push({ name, start, end: end || start });
+  }
+  if (!ranges.length) { alert('Koi valid row nahi mili.'); return; }
+  if (!confirm(`${ranges.length} holiday range(s) save karne hain. Aage badhein?`)) return;
+  const res = await addRange(ranges);
+  alert(`Saved ${res.days} day(s) from ${res.ranges} row(s).` + (rejected.length ? `\nSkipped: ${rejected.join(', ')}` : ''));
+  $('holidayFile').value = '';
+};
+
+$('sampleHolidayBtn').onclick = () => {
+  const csv = 'Festival,Start Date,End Date\n' +
+    'Republic Day,2027-01-26,2027-01-26\n' +
+    'Holi Holidays,2027-03-03,2027-03-06\n' +
+    'Diwali Holidays,2027-11-07,2027-11-10\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'holidays_sample.csv';
+  a.click();
+};
 
 async function loadSpecials() {
   const [data, emps] = await Promise.all([api('/api/special-timings'), api('/api/employees')]);

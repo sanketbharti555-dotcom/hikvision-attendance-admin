@@ -270,6 +270,25 @@ export default {
         return json({ ok: true }, 200, CORS);
       }
 
+      // ---- Holiday ranges (bulk: festival name + start/end date, e.g. Holi 3–6 Mar) ----
+      if (path === '/api/holidays/ranges' && request.method === 'POST') {
+        const body = await request.json();
+        const ranges = Array.isArray(body.ranges) ? body.ranges : [];
+        const isoOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
+        let days = 0; const bad = [];
+        for (const r of ranges) {
+          const start = r.start; const end = r.end || r.start;
+          if (!isoOk(start) || !isoOk(end) || end < start || !r.name) { bad.push(r); continue; }
+          for (const d of datesBetween(start, end)) {
+            await env.DB.prepare('INSERT OR REPLACE INTO holidays (date, name) VALUES (?, ?)').bind(d, String(r.name).slice(0, 120)).run();
+            days++;
+          }
+        }
+        await env.DB.prepare('INSERT INTO audit_logs (actor, action, target, details_json) VALUES (?, ?, ?, ?)')
+          .bind(admin.employee_id, 'SAVE_HOLIDAY_RANGES', 'calendar', JSON.stringify({ ranges: ranges.length, days, bad: bad.length })).run();
+        return json({ ok: true, ranges: ranges.length - bad.length, days, rejected: bad }, 200, CORS);
+      }
+
       // ---- Special Timings ----
       if (path === '/api/special-timings' && request.method === 'GET') {
         const id = url.searchParams.get('employeeId');

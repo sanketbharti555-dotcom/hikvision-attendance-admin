@@ -133,6 +133,28 @@
         <div class="inline"><input id="holidayName" placeholder="Holiday name (e.g. Diwali)" /><button id="saveHolidaysBtn" class="primary" type="button">Save Selected</button><button id="clearHolidaysBtn" type="button">Clear All</button></div>
         <p id="selectedDates" class="muted small"></p>
       </div>
+    <div class="card panel">
+        <h2>Holidays — Bulk Add &amp; Excel Upload</h2>
+        <p class="muted small">Holiday dates par punch na ho to absent nahi hoga. Har saal ke holidays aap manually ya Excel/CSV se add kar sakte ho.</p>
+        <div class="form-grid">
+          <label>Festival name <input id="rangeName" placeholder="e.g. Holi Holidays" /></label>
+          <label>Start date <input id="rangeStart" type="date" /></label>
+          <label>End date <input id="rangeEnd" type="date" /></label>
+        </div>
+        <div class="actions"><button id="addRangeBtn" class="primary" type="button">Add Holiday Range</button></div>
+        <hr />
+        <div class="inline">
+          <input id="holidayFile" type="file" accept=".xlsx,.xls,.csv" />
+          <button id="uploadHolidayBtn" type="button">Upload Excel / CSV</button>
+          <button id="sampleHolidayBtn" type="button">Download Sample CSV</button>
+        </div>
+        <p class="muted small">Columns: <b>Festival</b>, <b>Start Date</b>, <b>End Date</b> (End Date khali ho to ek hi din). Dates: 2026-03-03, 03/03/2026 ya Excel date.</p>
+        <h2 style="margin-top:14px">Holidays in <span id="hYear"></span></h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Day</th><th>Festival</th><th></th></tr></thead>
+          <tbody id="holidayListBody"></tbody>
+        </table></div>
+      </div>
     </section>
 
     <!-- SPECIAL TIMING -->
@@ -203,6 +225,7 @@
       </div>
     </section>
   </main>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
