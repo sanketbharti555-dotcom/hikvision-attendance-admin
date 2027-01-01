@@ -64,13 +64,14 @@ export function workingDayCount({ from, to, rule = DEFAULT_RULE, holidays = new 
 }
 
 /** Transparent weighted performance score. Approved leave is neutral (not penalised). */
-export function computePerformance(days = [], { workingDays = 0, leaveDays = 0, weights = WEIGHTS } = {}) {
+export function computePerformance(days = [], { workingDays = 0, leaveDays = 0, excusedDays = null, weights = WEIGHTS } = {}) {
   const normal = days.filter((d) => !d.status?.startsWith('OFF_DAY'));
   const present = normal.filter((d) => !['ABSENT', 'REVIEW'].includes(d.status)).length;
   const late = normal.filter((d) => d.lateMinutes > 0).length;
   const early = normal.filter((d) => d.earlyMinutes > 0).length;
   const otMinutes = normal.reduce((s, d) => s + (d.otMinutes || 0), 0);
-  const effectiveDenom = Math.max(1, workingDays - leaveDays);
+  // excusedDays = approved leave only; un-punched working days stay in the denominator
+  const effectiveDenom = Math.max(1, workingDays - (excusedDays ?? leaveDays));
   const attendance = Math.min(100, (present / effectiveDenom) * 100);
   const punctuality = present ? Math.max(0, 100 - (late / present) * 100) : 0;
   const efficiency = present ? Math.max(0, 100 - (early / present) * 100) : 0;

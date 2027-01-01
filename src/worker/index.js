@@ -70,15 +70,9 @@ async function periodRange(params) {
 }
 
 async function computeRanking(env, range, force = false) {
-  const cached = await env.DB.prepare("SELECT employee_id, score_json FROM performance_cache WHERE period_type = ? AND period = ? AND updated_at > datetime('now', '-30 minutes')")
-    .bind(range.type, range.period).all();
   const emps = await env.DB.prepare('SELECT employee_id, name, department_id FROM employees WHERE status = ? ORDER BY name').bind('active').all();
   const roster = await activeRoster();
   const active = (emps.results || []).filter((e) => roster.has(e.employee_id));
-  if (!force && (cached.results || []).length >= active.length) {
-    const map = Object.fromEntries(cached.results.map((r) => [r.employee_id, JSON.parse(r.score_json)]));
-    return rankRows(active.map((e) => ({ ...e, ...(map[e.employee_id] || {}) })));
-  }
   const holidays = await getHolidays(env, range.from, range.to);
   const [ruleRows, specialRows, leaveRows, attRows] = await Promise.all([
     env.DB.prepare('SELECT * FROM attendance_rules').all(),
@@ -90,15 +84,16 @@ async function computeRanking(env, range, force = false) {
   const specialsByEmp = {};
   for (const s of specialRows.results || []) (specialsByEmp[s.employee_id] ||= []).push(s);
   const leaveByEmp = {};
-  for (const l of leaveRows.results || []) leaveByEmp[l.employee_id] = (leaveByEmp[l.employee_id] || 0) + 1;
+  for (const l of leaveRows.results || []) (leaveByEmp[l.employee_id] ||= new Set()).add(l.work_date);
+  const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const cappedTo = range.to < todayIST ? range.to : todayIST; // never count future days
   const attByEmp = {};
   for (const a of attRows.results || []) (attByEmp[a.employee_id] ||= []).push(a);
 
   const scores = [];
-  const stmt = env.DB.prepare('INSERT OR REPLACE INTO performance_cache (period_type, period, employee_id, score_json, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)');
   for (const emp of active) {
     const rule = rules[emp.employee_id] || DEFAULT_RULE;
-    const wd = workingDayCount({ from: range.from, to: range.to, rule, holidays });
+    const wd = workingDayCount({ from: range.from, to: cappedTo, rule, holidays });
     const specials = specialsByEmp[emp.employee_id] || [];
     const weeklyOff = JSON.parse(rule.weekly_off_json || '[0]');
     const policy = rule.tolerance_mode === 'window' && rule.window_start && rule.window_end
@@ -122,9 +117,16 @@ async function computeRanking(env, range, force = false) {
         otMinutes: r.ot_eligible ? r.ot_minutes : 0,
       };
     });
-    const score = computePerformance(adjDays, { workingDays: wd, leaveDays: leaveByEmp[emp.employee_id] || 0, weights: WEIGHTS });
+    // Leave = approved leave + working days (not weekly off / holiday) with no punch, up to today
+    const approvedSet = leaveByEmp[emp.employee_id] || new Set();
+    const punchedDates = new Set((attByEmp[emp.employee_id] || []).filter((r) => r.status !== 'ABSENT').map((r) => r.work_date));
+    let unpunched = 0;
+    for (const d of datesBetween(range.from, cappedTo)) {
+      const off = holidays.has(d) || weeklyOff.includes(weekdayOf(d));
+      if (!off && !punchedDates.has(d) && !approvedSet.has(d)) unpunched++;
+    }
+    const score = computePerformance(adjDays, { workingDays: wd, leaveDays: approvedSet.size + unpunched, excusedDays: approvedSet.size, weights: WEIGHTS });
     scores.push({ employee_id: emp.employee_id, name: emp.name, department_id: emp.department_id, ...score });
-    await stmt.bind(range.type, range.period, emp.employee_id, JSON.stringify(score)).run();
   }
   return rankRows(scores);
 }
