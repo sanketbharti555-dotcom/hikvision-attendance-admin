@@ -45,7 +45,7 @@ function endLoading({ t0, path }) {
 const api = async (path, opts = {}) => {
   const h = startLoading(path);
   try {
-    const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+    const res = await fetch(path.replace(/^\//, ''), { headers: { 'content-type': 'application/json' }, ...opts });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
