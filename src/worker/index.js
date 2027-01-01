@@ -46,7 +46,14 @@ async function resolveAdminDay(env, employeeId, date, punches, rule, specials, h
   const leave = await env.DB.prepare('SELECT leave_type FROM leave_days WHERE employee_id = ? AND work_date = ? AND status = ?')
     .bind(employeeId, date, 'approved').first();
   const day = resolveDay({ date, punches, policy: ctx.policy, correction, offDay: ctx.isOffDay });
-  if (leave && day.status === 'ABSENT') day.status = 'LEAVE';
+  // Calendar rules: holiday / weekly-off with no punch are not absences; any other unpunched working day counts as LEAVE
+  if (day.status === 'ABSENT' || day.status === 'OFF_DAY') {
+    day.status = ctx.offReason === 'HOLIDAY' ? 'HOLIDAY' : ctx.offReason === 'WEEKLY_OFF' ? 'WEEKLY_OFF' : 'LEAVE';
+    if (day.status === 'LEAVE') day.leaveType = leave?.leave_type || 'Not punched';
+  } else if (day.pairs?.length && ctx.offReason) {
+    day.flags = [...(day.flags || []), ctx.offReason === 'HOLIDAY' ? 'WORKED_ON_HOLIDAY' : 'WORKED_ON_WEEKLY_OFF'];
+  }
+  if (leave && day.status === 'LEAVE') day.leaveType = leave.leave_type || 'Approved';
   day.ruleSource = ctx.source;
   day.offReason = ctx.offReason;
   day.lateByMinutes = day.firstIn ? Math.max(0, toIST(`${date}T${day.firstIn}+05:30`).minuteOfDay - timeToMinutes(ctx.policy.shiftStart)) : 0;
@@ -210,6 +217,11 @@ export default {
         }
         const approved = await env.DB.prepare("SELECT COALESCE(SUM(ot_minutes),0) AS mins FROM overtime_requests WHERE employee_id = ? AND status = 'approved'").bind(id).first();
         const summary = summarizeDays(days);
+        summary.presentDays = days.filter((d) => d.pairs?.length > 0).length;
+        summary.leaveDays = days.filter((d) => d.status === 'LEAVE').length;
+        summary.holidayDays = days.filter((d) => d.status === 'HOLIDAY').length;
+        summary.weeklyOffDays = days.filter((d) => d.status === 'WEEKLY_OFF').length;
+        summary.absentDays = 0;
         summary.approvedOtHours = Math.round(((approved?.mins || 0) / 60) * 10) / 10;
         summary.workingDays = workingDayCount({ from: range.from, to: range.to, rule, holidays });
         return json({ employee: emp, rule, specials, holidays: [...holidays], range, summary, days }, 200, CORS);

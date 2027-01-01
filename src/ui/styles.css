@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #090f1e; --card: rgba(30,41,59,.8); --card2: var(--input);
   --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --violet: #a78bfa;
