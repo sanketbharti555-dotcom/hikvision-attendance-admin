@@ -72,7 +72,7 @@ test('buildOperations diffs approved pairs against raw punches', () => {
                { date_time: `${date}T10:01:00+05:30`, event_type: '38' },
                { date_time: `${date}T19:00:00+05:30`, event_type: '104' }];
   const pairs = [{ in: `${date}T10:00:00+05:30`, out: `${date}T19:00:00+05:30` }];
-  const ops = buildOperations({ rawPunches: raw, pairs, employeeId: 'TPC2414AP', name: 'ARVIND PRAJAPATI', date });
+  const ops = buildOperations({ rawPunches: raw, pairs, employeeId: 'TPC0000AA', name: 'SAMPLE EMPLOYEE', date, nativeMap: { TPC0000AA: '2' } });
   assert.equal(ops.add.length, 0);
   assert.equal(ops.remove.length, 1);
   assert.equal(ops.remove[0].dateTime, `${date}T10:01:00+05:30`);

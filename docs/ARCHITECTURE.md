@@ -139,6 +139,6 @@ Ranking is computed live on request (about half a second for a month). There is 
 
 1. Use the same D1 database as the employee app. Apply `scripts/sql/admin_schema.sql`.
 2. Seed admin passwords with `scripts/seed-admin-passwords.js` (keep the output in `private/`).
-3. Set Worker secrets (`JWT_SECRET`, Sheet write secrets if used) with `wrangler secret put`.
+3. Set Worker secrets with `wrangler secret put` (never in git): `JWT_SECRET`, `SHEET_ID`, `SHEET_GID`, `ROSTER_SHEET_ID`, and `SHEET_NATIVE_MAP` (JSON map from employee ID or name to the numeric device ID, e.g. `{"EMPLOYEE_ID":"2"}`). Sheet write credentials (`GOOGLE_SERVICE_ACCOUNT_JSON` or `SHEET_WRITE_URL`) are also secrets.
 4. `wrangler deploy`. The cron is paused (`crons = []`) until pending test rows are cleaned, so Sheet writes stay off.
 5. Tests: `node --test tests/`.

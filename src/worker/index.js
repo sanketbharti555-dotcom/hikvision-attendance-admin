@@ -6,7 +6,7 @@
 import { resolveDay, summarizeDays, toIST, timeToMinutes } from '../shared/engine.js';
 import { DEFAULT_RULE, WEIGHTS, effectiveRule, weekdayOf, datesBetween, workingDayCount, computePerformance } from '../shared/rules.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
-import { buildOperations, flushWriteQueue, hasWriteCredentials } from './sheet-write.js';
+import { buildOperations, flushWriteQueue, hasWriteCredentials, parseNativeMap } from './sheet-write.js';
 import { activeRoster, isRosterActive } from './roster.js';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'content-type, x-admin-key' };
@@ -17,7 +17,7 @@ async function authAdmin(request, env) {
   if (!payload) return null;
   const emp = await env.DB.prepare('SELECT employee_id, name, status, role, department_id FROM employees WHERE employee_id = ?').bind(payload.sub).first();
   if (!emp || emp.status !== 'active') return null;
-  if (!(await isRosterActive(emp.employee_id))) return null; // master sheet: resigned/unknown
+  if (!(await isRosterActive(env, emp.employee_id))) return null; // master sheet: resigned/unknown
   const head = await env.DB.prepare('SELECT 1 FROM departments WHERE HeadId = ? LIMIT 1').bind(emp.employee_id).first();
   if (!head && !['admin', 'head'].includes(emp.role)) return null;
   return emp;
@@ -160,7 +160,7 @@ export default {
         const { employeeId, password } = await request.json();
         const id = String(employeeId || '').trim().toUpperCase();
         const emp = await env.DB.prepare('SELECT employee_id, name, status, role, department_id, password_hash FROM employees WHERE employee_id = ?').bind(id).first();
-        if (!emp || emp.status !== 'active' || !(await isRosterActive(emp.employee_id))) return json({ error: 'Admin account not found or not active' }, 403, CORS);
+        if (!emp || emp.status !== 'active' || !(await isRosterActive(env, emp.employee_id))) return json({ error: 'Admin account not found or not active' }, 403, CORS);
         const head = await env.DB.prepare('SELECT DepartmentID, DepartmentName, user_id, password_hash FROM departments WHERE HeadId = ? LIMIT 1').bind(id).first();
         if (!head && !['admin', 'head'].includes(emp.role)) return json({ error: 'Not an admin/head account' }, 403, CORS);
         const requirePw = String(env.ADMIN_PASSWORD_REQUIRED || 'false').toLowerCase() === 'true';
@@ -199,7 +199,7 @@ export default {
         const id = url.searchParams.get('employeeId');
         const range = await periodRange(url.searchParams);
         const emp = await env.DB.prepare('SELECT employee_id, name, department_id, status FROM employees WHERE employee_id = ?').bind(id).first();
-        if (!emp || emp.status !== 'active' || !(await isRosterActive(emp.employee_id))) return json({ error: 'Active employee not found' }, 404, CORS);
+        if (!emp || emp.status !== 'active' || !(await isRosterActive(env, emp.employee_id))) return json({ error: 'Active employee not found' }, 404, CORS);
         const rule = await getRule(env, id);
         const specials = await getSpecials(env, id);
         const holidays = await getHolidays(env, range.from, range.to);
@@ -369,7 +369,7 @@ export default {
         const raw = await env.DB.prepare('SELECT id, date_time, event_type FROM raw_punches WHERE employee_id = ? AND ist_date = ? ORDER BY date_time')
           .bind(req.employee_id, req.work_date).all();
         const emp = await env.DB.prepare('SELECT name FROM employees WHERE employee_id = ?').bind(req.employee_id).first();
-        const ops = buildOperations({ rawPunches: raw.results || [], pairs, employeeId: req.employee_id, name: emp?.name || req.employee_id, date: req.work_date });
+        const ops = buildOperations({ nativeMap: parseNativeMap(env), rawPunches: raw.results || [], pairs, employeeId: req.employee_id, name: emp?.name || req.employee_id, date: req.work_date });
         // Persist approved decision for the employee dashboard
         await env.DB.prepare('INSERT INTO punch_corrections (employee_id, work_date, action, resolved_pairs_json, reason, resolved_by) VALUES (?, ?, ?, ?, ?, ?)')
           .bind(req.employee_id, req.work_date, 'APPROVED_BY_ADMIN', JSON.stringify(pairs), body.reviewNote || req.reason || null, admin.employee_id).run();

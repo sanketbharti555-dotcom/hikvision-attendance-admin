@@ -5,19 +5,21 @@
  *   2) SHEET_WRITE_URL (+ optional SHEET_WRITE_TOKEN) Apps Script doPost bridge.
  * Operations are queued in sheet_write_queue and retried by the hourly Cron Trigger.
  */
-export const SHEET_ID = '177Ypj_o-ahdxvxQKFSqw5nz-rcM5npnQXLbfbioC0t4';
+// Sheet ID, gid and the numeric device-ID map come from Worker secrets (SHEET_ID, SHEET_GID, SHEET_NATIVE_MAP).
 export const SHEET_TAB = 'ATTENDANCE_LOGS';
 // Sheet stores these three people under numeric IDs (id_map). Write back the ID the sheet uses.
-export const SHEET_NATIVE_ID = { TPC2414AP: '2', JATIN: '47', 'RAHUL SHARMA': '20' };
-export const SHEET_NUMERIC_ID = 343087655; // sheetId (gid) of the ATTENDANCE_LOGS tab
+/** Parse the SHEET_NATIVE_MAP secret (JSON object: employee ID or name -> numeric device ID). */
+export function parseNativeMap(env) {
+  try { return JSON.parse(env.SHEET_NATIVE_MAP || '{}'); } catch { return {}; }
+}
 
 const enc = new TextEncoder();
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
 
 /** Pure diff: turns approved IN/OUT pairs into concrete add/delete punch operations. */
-export function buildOperations({ rawPunches = [], pairs = [], employeeId: empKey, name, date, toleranceSec = 120 }) {
-  const employeeId = SHEET_NATIVE_ID[empKey] || empKey;
+export function buildOperations({ rawPunches = [], pairs = [], employeeId: empKey, name, date, toleranceSec = 120, nativeMap = {} }) {
+  const employeeId = nativeMap[empKey] || empKey;
   const desired = [];
   for (const pr of pairs) {
     if (pr.in) desired.push({ time: String(pr.in).slice(11, 19), kind: 'IN', eventType: '38' });
@@ -63,6 +65,8 @@ async function googleAccessToken(serviceJson) {
 }
 
 async function writeViaSheetsApi(env, ops) {
+  const SHEET_ID = env.SHEET_ID, SHEET_NUMERIC_ID = Number(env.SHEET_GID);
+  if (!SHEET_ID || !env.SHEET_GID) throw new Error('SHEET_ID / SHEET_GID secrets are not set');
   const token = await googleAccessToken(env.GOOGLE_SERVICE_ACCOUNT_JSON);
   const h = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}`;
