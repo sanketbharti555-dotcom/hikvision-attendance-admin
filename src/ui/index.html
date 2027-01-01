@@ -106,7 +106,19 @@
           </label>
           <label id="winStartLabel" hidden>Window From <input id="ruleWinStart" type="time" value="09:45" /></label>
           <label id="winEndLabel" hidden>Window To <input id="ruleWinEnd" type="time" value="10:15" /></label>
+          <label>Lunch Break
+            <select id="ruleLunch">
+              <option value="auto">Auto (1 h if shift is 9 h or longer)</option>
+              <option value="0">None</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="custom">Custom (minutes)</option>
+            </select>
+          </label>
+          <label id="lunchCustomLabel" hidden>Lunch Minutes <input id="ruleLunchMin" type="number" min="0" max="240" value="60" /></label>
+          <label>Lunch Starts At <input id="ruleLunchStart" type="time" value="13:00" /></label>
         </div>
+        <p class="muted small">Lunch is deducted only when punched work covers the whole lunch window. Net hours (shift minus lunch) drive the half-day band: 50% ±10%.</p>
         <div class="weekly-off">
           <span>Weekly Off:</span>
           <div id="weeklyOffBoxes" class="day-boxes"></div>
@@ -116,7 +128,7 @@
       <div class="card panel">
         <h2>Saved Rules</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>Employee ID</th><th>Name</th><th>Punch In</th><th>Punch Out</th><th>Tolerance</th><th>Weekly Off</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Employee ID</th><th>Name</th><th>Punch In</th><th>Punch Out</th><th>Tolerance</th><th>Lunch</th><th>Weekly Off</th><th>Actions</th></tr></thead>
           <tbody id="rulesBody"></tbody>
         </table></div>
       </div>

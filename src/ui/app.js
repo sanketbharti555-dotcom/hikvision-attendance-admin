@@ -227,6 +227,7 @@ async function loadRules() {
   $('rulesBody').innerHTML = rules.rules.map((r) => `<tr>
     <td>${r.employee_id}</td><td>${nameById[r.employee_id] || ''}</td><td>${r.punch_in}</td><td>${r.punch_out}</td>
     <td>${r.tolerance_mode === 'window' ? `${r.window_start}–${r.window_end}` : `${r.tolerance_minutes} min`}</td>
+    <td>${r.lunch_minutes == null ? 'Auto' : `${r.lunch_minutes} min`} @ ${r.lunch_start || '13:00'}</td>
     <td>${JSON.parse(r.weekly_off_json || '[0]').map((d) => DAYS_SHORT[d]).join(', ')}</td>
     <td><button data-edit="${r.employee_id}">Edit</button> <button data-del="${r.employee_id}">Remove</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="muted">No custom rules — default 10:00–19:00, 15 min grace, Sunday off.</td></tr>';
@@ -242,6 +243,11 @@ function fillRule(r) {
   $('ruleMode').value = r.tolerance_mode;
   $('ruleTolerance').value = r.tolerance_minutes; $('ruleUnit').value = 'min';
   $('ruleWinStart').value = r.window_start || '09:45'; $('ruleWinEnd').value = r.window_end || '10:15';
+  if (r.lunch_minutes == null) $('ruleLunch').value = 'auto';
+  else if ([0, 30, 60].includes(Number(r.lunch_minutes))) $('ruleLunch').value = String(r.lunch_minutes);
+  else { $('ruleLunch').value = 'custom'; $('ruleLunchMin').value = r.lunch_minutes; }
+  $('ruleLunchStart').value = r.lunch_start || '13:00';
+  syncLunch();
   const off = JSON.parse(r.weekly_off_json || '[0]');
   document.querySelectorAll('.off-day').forEach((cb) => { cb.checked = off.includes(Number(cb.value)); });
   syncRuleMode();
@@ -473,12 +479,16 @@ $('monthSelect').onchange = (e) => { month = Number(e.target.value); calMonth = 
 $('perfModeSelect').onchange = () => { syncPeriodVisibility(); loadTab(activeTab); };
 
 $('ruleMode').onchange = syncRuleMode;
+$('ruleLunch').onchange = syncLunch;
+function syncLunch() { $('lunchCustomLabel').hidden = $('ruleLunch').value !== 'custom'; }
 $('saveRuleBtn').onclick = async () => {
   const toleranceMinutes = $('ruleUnit').value === 'hour' ? Number($('ruleTolerance').value) * 60 : Number($('ruleTolerance').value);
   await api('/api/rules', { method: 'POST', body: JSON.stringify({
     employeeId: $('ruleEmployee').value, punchIn: $('ruleIn').value, punchOut: $('ruleOut').value,
     toleranceMode: $('ruleMode').value, toleranceMinutes,
     windowStart: $('ruleWinStart').value, windowEnd: $('ruleWinEnd').value,
+    lunchMinutes: $('ruleLunch').value === 'auto' ? null : $('ruleLunch').value === 'custom' ? Number($('ruleLunchMin').value) : Number($('ruleLunch').value),
+    lunchStart: $('ruleLunchStart').value,
     weeklyOff: [...document.querySelectorAll('.off-day:checked')].map((c) => Number(c.value)),
   }) });
   alert('Rule saved.'); await loadRules();

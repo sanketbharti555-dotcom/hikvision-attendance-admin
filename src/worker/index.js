@@ -23,6 +23,16 @@ async function authAdmin(request, env) {
   return emp;
 }
 
+/** Policy (shift, tolerance, lunch) for one employee-day: special timing > employee rule > default. */
+async function policyFor(env, employeeId, date) {
+  const rule = await env.DB.prepare('SELECT * FROM attendance_rules WHERE employee_id = ?').bind(employeeId).first();
+  const sp = await env.DB.prepare('SELECT * FROM special_timings WHERE employee_id = ?').bind(employeeId).all();
+  return effectiveRule({
+    rule: rule ? { ...rule, weekly_off_json: rule.weekly_off_json || '[0]' } : undefined,
+    specials: sp.results || [], date, holidays: new Set(),
+  }).policy;
+}
+
 async function getRule(env, employeeId) {
   return (await env.DB.prepare('SELECT * FROM attendance_rules WHERE employee_id = ?').bind(employeeId).first()) || DEFAULT_RULE;
 }
@@ -235,20 +245,25 @@ export default {
         return json({ rules: (rows.results || []).filter((r) => roster.has(r.employee_id)) }, 200, CORS);
       }
       if (path === '/api/rules' && request.method === 'POST') {
-        const { employeeId, punchIn, punchOut, toleranceMode, toleranceMinutes, windowStart, windowEnd, weeklyOff } = await request.json();
+        const { employeeId, punchIn, punchOut, toleranceMode, toleranceMinutes, windowStart, windowEnd, weeklyOff, lunchMinutes, lunchStart } = await request.json();
+        const lunchVal = lunchMinutes === null || lunchMinutes === undefined || lunchMinutes === '' ? null : Number(lunchMinutes);
+        if (lunchVal !== null && (!Number.isFinite(lunchVal) || lunchVal < 0 || lunchVal > 240)) return json({ error: 'lunchMinutes must be 0–240 or null (auto)' }, 400, CORS);
+        const lunchStartVal = lunchStart || null;
+        if (lunchStartVal && !/^\d{2}:\d{2}$/.test(lunchStartVal)) return json({ error: 'lunchStart must be HH:MM' }, 400, CORS);
         if (!employeeId) return json({ error: 'employeeId required' }, 400, CORS);
         if (toleranceMode === 'window' && (!windowStart || !windowEnd)) return json({ error: 'windowStart and windowEnd required' }, 400, CORS);
         const off = Array.isArray(weeklyOff) ? weeklyOff.map(Number) : [0];
-        await env.DB.prepare(`INSERT INTO attendance_rules (employee_id, punch_in, punch_out, tolerance_mode, tolerance_minutes, window_start, window_end, weekly_off_json, updated_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        await env.DB.prepare(`INSERT INTO attendance_rules (employee_id, punch_in, punch_out, tolerance_mode, tolerance_minutes, window_start, window_end, weekly_off_json, lunch_minutes, lunch_start, updated_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(employee_id) DO UPDATE SET punch_in=excluded.punch_in, punch_out=excluded.punch_out,
           tolerance_mode=excluded.tolerance_mode, tolerance_minutes=excluded.tolerance_minutes,
           window_start=excluded.window_start, window_end=excluded.window_end,
-          weekly_off_json=excluded.weekly_off_json, updated_by=excluded.updated_by, updated_at=CURRENT_TIMESTAMP`)
+          weekly_off_json=excluded.weekly_off_json, lunch_minutes=excluded.lunch_minutes, lunch_start=excluded.lunch_start,
+          updated_by=excluded.updated_by, updated_at=CURRENT_TIMESTAMP`)
           .bind(employeeId, punchIn || '10:00', punchOut || '19:00', toleranceMode || 'duration',
-            Number(toleranceMinutes ?? 15), windowStart || null, windowEnd || null, JSON.stringify(off), admin.employee_id).run();
+            Number(toleranceMinutes ?? 15), windowStart || null, windowEnd || null, JSON.stringify(off), lunchVal, lunchStartVal, admin.employee_id).run();
         await env.DB.prepare('INSERT INTO audit_logs (actor, action, target, details_json) VALUES (?, ?, ?, ?)')
-          .bind(admin.employee_id, 'SAVE_RULE', employeeId, JSON.stringify({ punchIn, punchOut, toleranceMode, toleranceMinutes, weeklyOff: off })).run();
+          .bind(admin.employee_id, 'SAVE_RULE', employeeId, JSON.stringify({ punchIn, punchOut, toleranceMode, toleranceMinutes, weeklyOff: off, lunchMinutes: lunchVal, lunchStart: lunchStartVal })).run();
         await env.DB.prepare("DELETE FROM performance_cache").run();
         return json({ ok: true }, 200, CORS);
       }
@@ -391,7 +406,8 @@ export default {
         // Recompute daily_attendance + OT draft using employee-compatible engine
         const after = await env.DB.prepare('SELECT date_time, event_type FROM raw_punches WHERE employee_id = ? AND ist_date = ? ORDER BY date_time')
           .bind(req.employee_id, req.work_date).all();
-        const day = resolveDay({ date: req.work_date, punches: after.results || [], correction: { action: 'APPROVED_BY_ADMIN', pairs } });
+        const policy = await policyFor(env, req.employee_id, req.work_date);
+        const day = resolveDay({ date: req.work_date, punches: after.results || [], policy, correction: { action: 'APPROVED_BY_ADMIN', pairs } });
         await env.DB.prepare(`INSERT INTO daily_attendance (employee_id, work_date, first_in, last_out, worked_minutes, break_minutes, status, late_by_minutes, late_minutes, early_minutes, ot_minutes, ot_eligible, flags_json, confidence, needs_review, is_confirmed, pairs_json, suggestion_json, raw_punch_count)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(employee_id, work_date) DO UPDATE SET first_in=excluded.first_in, last_out=excluded.last_out, worked_minutes=excluded.worked_minutes, status=excluded.status, late_minutes=excluded.late_minutes, early_minutes=excluded.early_minutes, ot_minutes=excluded.ot_minutes, ot_eligible=excluded.ot_eligible, needs_review=excluded.needs_review, is_confirmed=1, pairs_json=excluded.pairs_json, raw_punch_count=excluded.raw_punch_count`)
