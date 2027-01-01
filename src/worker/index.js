@@ -7,6 +7,7 @@ import { resolveDay, summarizeDays, toIST, timeToMinutes } from '../shared/engin
 import { DEFAULT_RULE, WEIGHTS, effectiveRule, weekdayOf, datesBetween, workingDayCount, computePerformance } from '../shared/rules.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { buildOperations, flushWriteQueue, hasWriteCredentials } from './sheet-write.js';
+import { activeRoster, isRosterActive } from './roster.js';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'content-type, x-admin-key' };
 
@@ -16,6 +17,7 @@ async function authAdmin(request, env) {
   if (!payload) return null;
   const emp = await env.DB.prepare('SELECT employee_id, name, status, role, department_id FROM employees WHERE employee_id = ?').bind(payload.sub).first();
   if (!emp || emp.status !== 'active') return null;
+  if (!(await isRosterActive(emp.employee_id))) return null; // master sheet: resigned/unknown
   const head = await env.DB.prepare('SELECT 1 FROM departments WHERE HeadId = ? LIMIT 1').bind(emp.employee_id).first();
   if (!head && !['admin', 'head'].includes(emp.role)) return null;
   return emp;
@@ -71,7 +73,8 @@ async function computeRanking(env, range, force = false) {
   const cached = await env.DB.prepare("SELECT employee_id, score_json FROM performance_cache WHERE period_type = ? AND period = ? AND updated_at > datetime('now', '-30 minutes')")
     .bind(range.type, range.period).all();
   const emps = await env.DB.prepare('SELECT employee_id, name, department_id FROM employees WHERE status = ? ORDER BY name').bind('active').all();
-  const active = emps.results || [];
+  const roster = await activeRoster();
+  const active = (emps.results || []).filter((e) => roster.has(e.employee_id));
   if (!force && (cached.results || []).length >= active.length) {
     const map = Object.fromEntries(cached.results.map((r) => [r.employee_id, JSON.parse(r.score_json)]));
     return rankRows(active.map((e) => ({ ...e, ...(map[e.employee_id] || {}) })));
@@ -148,7 +151,7 @@ export default {
         const { employeeId, password } = await request.json();
         const id = String(employeeId || '').trim().toUpperCase();
         const emp = await env.DB.prepare('SELECT employee_id, name, status, role, department_id, password_hash FROM employees WHERE employee_id = ?').bind(id).first();
-        if (!emp || emp.status !== 'active') return json({ error: 'Admin account not found or not active' }, 403, CORS);
+        if (!emp || emp.status !== 'active' || !(await isRosterActive(emp.employee_id))) return json({ error: 'Admin account not found or not active' }, 403, CORS);
         const head = await env.DB.prepare('SELECT DepartmentID, DepartmentName, user_id, password_hash FROM departments WHERE HeadId = ? LIMIT 1').bind(id).first();
         if (!head && !['admin', 'head'].includes(emp.role)) return json({ error: 'Not an admin/head account' }, 403, CORS);
         const requirePw = String(env.ADMIN_PASSWORD_REQUIRED || 'false').toLowerCase() === 'true';
@@ -178,7 +181,8 @@ export default {
           (SELECT COUNT(*) FROM attendance_rules r WHERE r.employee_id = e.employee_id) AS has_rule
           FROM employees e LEFT JOIN departments d ON d.DepartmentID = e.department_id
           WHERE e.status = 'active' ORDER BY e.name`).all();
-        return json({ employees: rows.results || [] }, 200, CORS);
+        const roster = await activeRoster();
+        return json({ employees: (rows.results || []).filter((e) => roster.has(e.employee_id)) }, 200, CORS);
       }
 
       // ---- Employee overview (rule-aware) ----
@@ -186,7 +190,7 @@ export default {
         const id = url.searchParams.get('employeeId');
         const range = await periodRange(url.searchParams);
         const emp = await env.DB.prepare('SELECT employee_id, name, department_id, status FROM employees WHERE employee_id = ?').bind(id).first();
-        if (!emp || emp.status !== 'active') return json({ error: 'Active employee not found' }, 404, CORS);
+        if (!emp || emp.status !== 'active' || !(await isRosterActive(emp.employee_id))) return json({ error: 'Active employee not found' }, 404, CORS);
         const rule = await getRule(env, id);
         const specials = await getSpecials(env, id);
         const holidays = await getHolidays(env, range.from, range.to);
