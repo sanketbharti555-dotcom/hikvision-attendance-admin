@@ -124,3 +124,21 @@ test('lunch: custom lunch start (13:00) and lunch 0 are honoured', async () => {
   assert.equal(resolveDay({ date: D, policy: { lunchMinutes: 0 }, punches: [P('10:00:00'), P('19:00:00')] }).workedMinutes, 540);
   assert.equal(resolveDay({ date: D, policy: { lunchMinutes: 30, lunchStart: '13:00' }, punches: [P('10:00:00'), P('19:00:00')] }).workedMinutes, 510);
 });
+test('half-day tolerance: only 2 half days per month, later ones count actual hours', async () => {
+  const { applyHalfDayQuota, presentDaysOf, summarizeDays, dayValueOf } = await import('../src/shared/engine.js');
+  const mk = (date, worked) => ({ date, status: 'HALF_DAY', workedMinutes: worked, netMinutes: 480, halfCandidate: true, baseStatus: 'PRESENT' });
+  const days = [mk('2026-12-03', 240), mk('2026-12-01', 240), mk('2026-12-05', 240), mk('2027-01-02', 240)];
+  const q = applyHalfDayQuota(days);
+  const byDate = Object.fromEntries(q.map((d) => [d.date, d.status]));
+  assert.equal(byDate['2026-12-01'], 'HALF_DAY');
+  assert.equal(byDate['2026-12-03'], 'HALF_DAY');
+  assert.equal(byDate['2026-12-05'], 'PRESENT');   // third in December: no tolerance
+  assert.equal(byDate['2027-01-02'], 'HALF_DAY');  // new month resets
+  assert.equal(applyHalfDayQuota(q).map((d) => d.status).join(), q.map((d) => d.status).join()); // idempotent
+  const late = { ...mk('2026-12-06', 210), status: 'PRESENT', quotaUsed: true };
+  assert.ok(Math.abs(dayValueOf(late) - 210 / 480) < 1e-9);  // past quota → actual hours ÷ net
+  const s = summarizeDays(days);
+  assert.equal(s.halfDays, 3);
+  assert.equal(s.halfDayToleranceUsed, 3);
+  assert.ok(s.hoursDays > 0);
+});

@@ -3,7 +3,7 @@
  * Admin-side features: rules, holidays, special timings, leave, two-way review -> Sheet
  * write-back, and monthly/yearly performance ranking. Public code only; private data in D1.
  */
-import { resolveDay, summarizeDays, presentDaysOf, toIST, timeToMinutes } from '../shared/engine.js';
+import { resolveDay, summarizeDays, presentDaysOf, applyHalfDayQuota, toIST, timeToMinutes } from '../shared/engine.js';
 import { DEFAULT_RULE, WEIGHTS, rankingFormula, effectiveRule, weekdayOf, datesBetween, workingDayCount, computePerformance } from '../shared/rules.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { buildOperations, flushWriteQueue, hasWriteCredentials, parseNativeMap } from './sheet-write.js';
@@ -226,16 +226,17 @@ export default {
           days.push(await resolveAdminDay(env, id, date, byDate.get(date) || [], rule, specials, holidays));
         }
         const approved = await env.DB.prepare("SELECT COALESCE(SUM(ot_minutes),0) AS mins FROM overtime_requests WHERE employee_id = ? AND status = 'approved'").bind(id).first();
-        const summary = summarizeDays(days);
-        summary.presentDays = presentDaysOf(days);
-        summary.halfDays = days.filter((d) => d.status === 'HALF_DAY').length;
-        summary.leaveDays = days.filter((d) => d.status === 'LEAVE').length;
-        summary.holidayDays = days.filter((d) => d.status === 'HOLIDAY').length;
-        summary.weeklyOffDays = days.filter((d) => d.status === 'WEEKLY_OFF').length;
+        const quotaDays = applyHalfDayQuota(days);
+        const summary = summarizeDays(quotaDays);
+        summary.presentDays = presentDaysOf(quotaDays);
+        summary.halfDays = quotaDays.filter((d) => d.status === 'HALF_DAY').length;
+        summary.leaveDays = quotaDays.filter((d) => d.status === 'LEAVE').length;
+        summary.holidayDays = quotaDays.filter((d) => d.status === 'HOLIDAY').length;
+        summary.weeklyOffDays = quotaDays.filter((d) => d.status === 'WEEKLY_OFF').length;
         summary.absentDays = 0;
         summary.approvedOtHours = Math.round(((approved?.mins || 0) / 60) * 10) / 10;
         summary.workingDays = workingDayCount({ from: range.from, to: range.to, rule, holidays });
-        return json({ employee: emp, rule, specials, holidays: [...holidays], range, summary, days }, 200, CORS);
+        return json({ employee: emp, rule, specials, holidays: [...holidays], range, summary, days: quotaDays }, 200, CORS);
       }
 
       // ---- Attendance Rules ----

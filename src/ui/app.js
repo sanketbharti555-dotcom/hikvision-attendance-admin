@@ -72,6 +72,9 @@ const CARDS = [
   { key: 'review', label: 'Needs Review', tone: '#fb923c', glow: 'rgba(251,146,60,.22)', value: (s) => s.reviewDays, hint: () => 'Unclear punches', match: (d) => d.needsReview },
   { key: 'leave', label: 'Leave Days', tone: '#a78bfa', glow: 'rgba(167,139,250,.22)', value: (s) => s.leaveDays || 0, hint: () => 'Approved leave', match: (d) => d.status === 'LEAVE' },
   { key: 'absent', label: 'Absent', tone: '#f87171', glow: 'rgba(248,113,113,.18)', value: (s) => s.absentDays, hint: () => 'No punches', match: (d) => d.status === 'ABSENT' },
+  { key: 'halfDays', label: 'Half Days', tone: '#34d399', glow: 'rgba(52,211,153,.18)', value: (s) => s.halfDays || 0, hint: (s) => `Tolerance used ${s.halfDayToleranceUsed || 0}/2 this month`, match: (d) => d.status === 'HALF_DAY' },
+  { key: 'hoursDays', label: 'Hours-Based Days', tone: '#38bdf8', glow: 'rgba(56,189,248,.18)', value: (s) => Number(s.hoursDays || 0).toFixed(2), hint: () => 'Actual hours ÷ net working hours', match: (d) => (d.workedMinutes || 0) > 0 },
+  { key: 'dutyDays', label: 'Proper Duty Days', tone: '#a78bfa', glow: 'rgba(167,139,250,.18)', value: (s) => s.dutyDays || 0, hint: () => 'Working days in this period', match: (d) => !String(d.status).startsWith('OFF_DAY') && d.status !== 'LEAVE' },
   { key: 'avg', label: 'Avg Worked', tone: '#38bdf8', glow: 'rgba(56,189,248,.18)', value: (s) => s.avgWorkedHours, suffix: 'h/d', hint: () => 'Per present day', match: () => true },
 ];
 
