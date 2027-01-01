@@ -112,11 +112,12 @@
               <option value="0">None</option>
               <option value="30">30 minutes</option>
               <option value="60">1 hour</option>
-              <option value="custom">Custom (minutes)</option>
+              <option value="custom">Custom (time range or minutes)</option>
             </select>
           </label>
           <label id="lunchCustomLabel" hidden>Lunch Minutes <input id="ruleLunchMin" type="number" min="0" max="240" value="60" /></label>
-          <label>Lunch Starts At <input id="ruleLunchStart" type="time" value="13:00" /></label>
+          <label>Lunch From <input id="ruleLunchStart" type="time" value="14:00" /></label>
+          <label id="lunchToLabel" hidden>Lunch To (optional, sets minutes) <input id="ruleLunchTo" type="time" /></label>
         </div>
         <p class="muted small">Lunch is deducted only when punched work covers the whole lunch window. Net hours (shift minus lunch) drive the half-day band: 50% ±10%.</p>
         <div class="weekly-off">

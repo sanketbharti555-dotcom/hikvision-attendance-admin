@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS attendance_rules (
   window_end TEXT,
   weekly_off_json TEXT NOT NULL DEFAULT '[0]', -- JS weekday: 0=Sun ... 6=Sat
   lunch_minutes INTEGER,   -- NULL = auto (60 if shift >= 9 h, else 0)
-  lunch_start TEXT,        -- NULL = 13:00
+  lunch_start TEXT,        -- NULL = 14:00
   effective_from TEXT,
   updated_by TEXT,
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP

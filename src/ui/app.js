@@ -246,7 +246,7 @@ function fillRule(r) {
   if (r.lunch_minutes == null) $('ruleLunch').value = 'auto';
   else if ([0, 30, 60].includes(Number(r.lunch_minutes))) $('ruleLunch').value = String(r.lunch_minutes);
   else { $('ruleLunch').value = 'custom'; $('ruleLunchMin').value = r.lunch_minutes; }
-  $('ruleLunchStart').value = r.lunch_start || '13:00';
+  $('ruleLunchStart').value = r.lunch_start || '14:00'; $('ruleLunchTo').value = '';
   syncLunch();
   const off = JSON.parse(r.weekly_off_json || '[0]');
   document.querySelectorAll('.off-day').forEach((cb) => { cb.checked = off.includes(Number(cb.value)); });
@@ -480,15 +480,34 @@ $('perfModeSelect').onchange = () => { syncPeriodVisibility(); loadTab(activeTab
 
 $('ruleMode').onchange = syncRuleMode;
 $('ruleLunch').onchange = syncLunch;
-function syncLunch() { $('lunchCustomLabel').hidden = $('ruleLunch').value !== 'custom'; }
+function syncLunch() {
+  const custom = $('ruleLunch').value === 'custom';
+  $('lunchCustomLabel').hidden = !custom; $('lunchToLabel').hidden = !custom;
+}
+/** Custom: a 'Lunch To' time gives the length (To − From); otherwise the minutes box is used. */
+function lunchMinutesFromForm() {
+  const mode = $('ruleLunch').value;
+  if (mode === 'auto') return null;
+  if (mode !== 'custom') return Number(mode);
+  const from = $('ruleLunchStart').value, to = $('ruleLunchTo').value;
+  if (from && to) {
+    const [fh, fm] = from.split(':').map(Number), [th, tm] = to.split(':').map(Number);
+    const diff = (th * 60 + tm) - (fh * 60 + fm);
+    if (diff <= 0) throw new Error('Lunch To must be after Lunch From');
+    return diff;
+  }
+  return Number($('ruleLunchMin').value);
+}
 $('saveRuleBtn').onclick = async () => {
   const toleranceMinutes = $('ruleUnit').value === 'hour' ? Number($('ruleTolerance').value) * 60 : Number($('ruleTolerance').value);
+  let lunchMin;
+  try { lunchMin = lunchMinutesFromForm(); } catch (e) { alert(e.message); return; }
   await api('/api/rules', { method: 'POST', body: JSON.stringify({
     employeeId: $('ruleEmployee').value, punchIn: $('ruleIn').value, punchOut: $('ruleOut').value,
     toleranceMode: $('ruleMode').value, toleranceMinutes,
     windowStart: $('ruleWinStart').value, windowEnd: $('ruleWinEnd').value,
-    lunchMinutes: $('ruleLunch').value === 'auto' ? null : $('ruleLunch').value === 'custom' ? Number($('ruleLunchMin').value) : Number($('ruleLunch').value),
-    lunchStart: $('ruleLunchStart').value,
+    lunchMinutes: lunchMin,
+    lunchStart: $('ruleLunchStart').value || '14:00',
     weeklyOff: [...document.querySelectorAll('.off-day:checked')].map((c) => Number(c.value)),
   }) });
   alert('Rule saved.'); await loadRules();

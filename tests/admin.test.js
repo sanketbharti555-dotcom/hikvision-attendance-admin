@@ -77,18 +77,6 @@ test('buildOperations diffs approved pairs against raw punches', () => {
   assert.equal(ops.remove.length, 1);
   assert.equal(ops.remove[0].dateTime, `${date}T10:01:00+05:30`);
 });
-test('half day band: 9h shift with 1h lunch → net 480 → 216–264 min (3h36m–4h24m)', async () => {
-  const { halfDayBand, resolveDay } = await import('../src/shared/engine.js');
-  assert.deepEqual(halfDayBand('10:00', '19:00'), { net: 480, half: 240, min: 216, max: 264 });
-  const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
-  const D = '2026-12-07';
-  const st = (a, b) => resolveDay({ date: D, punches: [P(a), P(b)] }).status;
-  assert.equal(st('14:00:00', '18:00:00'), 'HALF_DAY');     // 4h
-  assert.notEqual(st('14:00:00', '17:35:00'), 'HALF_DAY');  // 3h35m
-  assert.equal(st('14:00:00', '17:36:00'), 'HALF_DAY');     // 3h36m
-  assert.equal(st('14:00:00', '18:24:00'), 'HALF_DAY');     // 4h24m
-  assert.notEqual(st('14:00:00', '18:25:00'), 'HALF_DAY');  // 4h25m
-});
 test('lunch: 10–19 continuous punches = 8h net (1h lunch deducted)', async () => {
   const { resolveDay } = await import('../src/shared/engine.js');
   const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
@@ -97,16 +85,42 @@ test('lunch: 10–19 continuous punches = 8h net (1h lunch deducted)', async () 
   assert.equal(full.workedMinutes, 480);
   assert.equal(full.status, 'PRESENT');
 });
-test('lunch: punching out for lunch (13:30–14:30) is not deducted twice', async () => {
+
+test('half day band: 9h shift with 1h lunch → net 480 → 216–264 min (3h36m–4h24m)', async () => {
+  const { halfDayBand, resolveDay } = await import('../src/shared/engine.js');
+  assert.deepEqual(halfDayBand('10:00', '19:00'), { net: 480, half: 240, min: 216, max: 264 });
+  const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
+  const D = '2026-12-07';
+  const st = (a, b) => resolveDay({ date: D, punches: [P(a), P(b)] }).status;
+});
+test('half day: 4h after lunch window is HALF_DAY, band edges hold', async () => {
+  const { resolveDay } = await import('../src/shared/engine.js');
+  const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
+  const D = '2026-12-07';
+  const st = (a, b) => resolveDay({ date: D, punches: [P(a), P(b)] }).status;
+  assert.equal(st('15:00:00', '19:00:00'), 'HALF_DAY');     // 4h, does not cover lunch 14–15
+  assert.notEqual(st('15:00:00', '18:35:00'), 'HALF_DAY');  // 3h35m
+  assert.equal(st('15:00:00', '18:36:00'), 'HALF_DAY');     // 3h36m
+  assert.equal(st('15:00:00', '19:24:00'), 'HALF_DAY');     // 4h24m
+  assert.notEqual(st('15:00:00', '19:25:00'), 'HALF_DAY');  // 4h25m
+});
+test('lunch: 10–19 continuous punches = 8h net (1h lunch deducted)', async () => {
+  const { resolveDay } = await import('../src/shared/engine.js');
+  const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
+  const full = resolveDay({ date: '2026-12-07', punches: [P('10:00:00'), P('19:00:00')] });
+  assert.equal(full.workedMinutes, 480);
+  assert.equal(full.status, 'PRESENT');
+});
+test('lunch: punch-out for lunch (13:30–14:30) is not deducted twice', async () => {
   const { resolveDay } = await import('../src/shared/engine.js');
   const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
   const d = resolveDay({ date: '2026-12-07', punches: [P('10:00:00'), P('13:30:00'), P('14:30:00'), P('19:00:00')] });
   assert.equal(d.workedMinutes, 480);
 });
-test('lunch: lunch setting 0 and half-day (no lunch span) are not deducted', async () => {
+test('lunch: custom lunch start (13:00) and lunch 0 are honoured', async () => {
   const { resolveDay } = await import('../src/shared/engine.js');
   const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
   const D = '2026-12-07';
   assert.equal(resolveDay({ date: D, policy: { lunchMinutes: 0 }, punches: [P('10:00:00'), P('19:00:00')] }).workedMinutes, 540);
-  assert.equal(resolveDay({ date: D, punches: [P('14:00:00'), P('18:00:00')] }).workedMinutes, 240);
+  assert.equal(resolveDay({ date: D, policy: { lunchMinutes: 30, lunchStart: '13:00' }, punches: [P('10:00:00'), P('19:00:00')] }).workedMinutes, 510);
 });
