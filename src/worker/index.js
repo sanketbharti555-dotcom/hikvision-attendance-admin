@@ -3,7 +3,7 @@
  * Admin-side features: rules, holidays, special timings, leave, two-way review -> Sheet
  * write-back, and monthly/yearly performance ranking. Public code only; private data in D1.
  */
-import { resolveDay, summarizeDays, toIST, timeToMinutes } from '../shared/engine.js';
+import { resolveDay, summarizeDays, presentDaysOf, toIST, timeToMinutes } from '../shared/engine.js';
 import { DEFAULT_RULE, WEIGHTS, effectiveRule, weekdayOf, datesBetween, workingDayCount, computePerformance } from '../shared/rules.js';
 import { signToken, verifyToken, verifyPassword, getCookie, sessionCookie, clearCookie, json } from './auth.js';
 import { buildOperations, flushWriteQueue, hasWriteCredentials, parseNativeMap } from './sheet-write.js';
@@ -217,7 +217,8 @@ export default {
         }
         const approved = await env.DB.prepare("SELECT COALESCE(SUM(ot_minutes),0) AS mins FROM overtime_requests WHERE employee_id = ? AND status = 'approved'").bind(id).first();
         const summary = summarizeDays(days);
-        summary.presentDays = days.filter((d) => d.pairs?.length > 0).length;
+        summary.presentDays = presentDaysOf(days);
+        summary.halfDays = days.filter((d) => d.status === 'HALF_DAY').length;
         summary.leaveDays = days.filter((d) => d.status === 'LEAVE').length;
         summary.holidayDays = days.filter((d) => d.status === 'HOLIDAY').length;
         summary.weeklyOffDays = days.filter((d) => d.status === 'WEEKLY_OFF').length;
