@@ -2,11 +2,54 @@ const $ = (id) => document.getElementById(id);
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const pad = (n) => String(n).padStart(2, '0');
+// ---------- Loading feedback: animated bar + expected time (learned from past runs) ----------
+// Accepts 'HH:MM', 'HH:MM:SS' or a full ISO timestamp
+const hmOf = (v) => { const s = String(v || ''); return /^\d{2}:\d{2}/.test(s) && s.length <= 8 ? s.slice(0, 5) : s.slice(11, 16); };
+const DEFAULT_EST = { '/api/performance': 6000, '/api/employee': 2000, '/api/dashboard': 1500, '/api/day': 800, '/api/review-request': 1500 };
+const LOAD_LABEL = { '/api/performance': 'Calculating ranking', '/api/employee': 'Calculating attendance', '/api/dashboard': 'Loading dashboard', '/api/day': 'Loading day', '/api/login': 'Signing in', '/api/review-request': 'Sending request', '/api/corrections': 'Saving', '/api/flush-writeback': 'Writing to Sheet' };
+const estKey = (p) => `hv_est:${p.split('?')[0]}`;
+const estFor = (p) => Number(localStorage.getItem(estKey(p))) || DEFAULT_EST[p.split('?')[0]] || 2000;
+const learn = (p, ms) => { const k = estKey(p); const old = Number(localStorage.getItem(k)) || ms; localStorage.setItem(k, String(Math.round(old * 0.6 + ms * 0.4))); };
+let loadingCount = 0, loadTimer = null, loadTick = null;
+function ensureLoader() {
+  let el = document.getElementById('loadBar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'loadBar'; el.className = 'load-bar'; el.hidden = true;
+    el.innerHTML = '<div class="load-track"><div class="load-fill"></div></div><div class="load-text"><span class="spinner"></span><span id="loadLabel"></span></div>';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function startLoading(path) {
+  loadingCount++;
+  const el = ensureLoader();
+  const label = LOAD_LABEL[path.split('?')[0]] || 'Loading';
+  const est = estFor(path), t0 = performance.now();
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(() => {
+    el.hidden = false;
+    clearInterval(loadTick);
+    loadTick = setInterval(() => {
+      const el2 = (performance.now() - t0) / 1000, rem = Math.max(0, est / 1000 - el2);
+      document.getElementById('loadLabel').textContent = `${label}… ${rem > 0.2 ? `about ${rem.toFixed(0) || 1}s left` : 'almost done'} (${el2.toFixed(1)}s)`;
+    }, 200);
+  }, 250);
+  return { t0, path };
+}
+function endLoading({ t0, path }) {
+  learn(path, performance.now() - t0);
+  loadingCount = Math.max(0, loadingCount - 1);
+  if (loadingCount === 0) { clearTimeout(loadTimer); clearInterval(loadTick); const el = document.getElementById('loadBar'); if (el) el.hidden = true; }
+}
 const api = async (path, opts = {}) => {
-  const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
+  const h = startLoading(path);
+  try {
+    const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  } finally { endLoading(h); }
 };
 const fmtMin = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 const badgeClass = (s) => (['PRESENT','OVERTIME'].includes(s) ? 'good' : s === 'ABSENT' ? 'bad' : 'warn');
