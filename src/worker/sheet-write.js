@@ -7,14 +7,17 @@
  */
 export const SHEET_ID = '177Ypj_o-ahdxvxQKFSqw5nz-rcM5npnQXLbfbioC0t4';
 export const SHEET_TAB = 'ATTENDANCE_LOGS';
-export const SHEET_NUMERIC_ID = 2; // sheetId in batchUpdate (distinct from gid 343087655)
+// Sheet stores these three people under numeric IDs (id_map). Write back the ID the sheet uses.
+export const SHEET_NATIVE_ID = { TPC2414AP: '2', JATIN: '47', 'RAHUL SHARMA': '20' };
+export const SHEET_NUMERIC_ID = 343087655; // sheetId (gid) of the ATTENDANCE_LOGS tab
 
 const enc = new TextEncoder();
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
 
 /** Pure diff: turns approved IN/OUT pairs into concrete add/delete punch operations. */
-export function buildOperations({ rawPunches = [], pairs = [], employeeId, name, date, toleranceSec = 120 }) {
+export function buildOperations({ rawPunches = [], pairs = [], employeeId: empKey, name, date, toleranceSec = 120 }) {
+  const employeeId = SHEET_NATIVE_ID[empKey] || empKey;
   const desired = [];
   for (const pr of pairs) {
     if (pr.in) desired.push({ time: String(pr.in).slice(11, 19), kind: 'IN', eventType: '38' });
