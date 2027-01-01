@@ -78,7 +78,7 @@ test('buildOperations diffs approved pairs against raw punches', () => {
   assert.equal(ops.remove[0].dateTime, `${date}T10:01:00+05:30`);
 });
 
-test('half day: 3h45m–4h30m punched work is HALF_DAY, outside the band it is not', async () => {
+test('half day: ±10% of 540-min shift (216–324 min) is HALF_DAY, outside it is not', async () => {
   const { resolveDay, presentDaysOf } = await import('../src/shared/engine.js');
   const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
   const D = '2026-12-07';
@@ -91,4 +91,15 @@ test('half day: 3h45m–4h30m punched work is HALF_DAY, outside the band it is n
   assert.notEqual(over.status, 'HALF_DAY');
   assert.notEqual(full.status, 'HALF_DAY');
   assert.equal(presentDaysOf([half, full]), 1.5);
+});
+test('half day band is ±10% of total shift hours around 50%', async () => {
+  const { halfDayBand, resolveDay } = await import('../src/shared/engine.js');
+  assert.deepEqual(halfDayBand('10:00', '19:00'), { total: 540, half: 270, min: 216, max: 324 });
+  const P = (t) => ({ date_time: `2026-12-07T${t}+05:30`, event_type: '38' });
+  const D = '2026-12-07';
+  const st = (a, b) => resolveDay({ date: D, punches: [P(a), P(b)] }).status;
+  assert.notEqual(st('14:00:00', '17:35:00'), 'HALF_DAY'); // 3h35m = 215 min
+  assert.equal(st('14:00:00', '17:36:00'), 'HALF_DAY');    // 3h36m = 216 min
+  assert.equal(st('14:00:00', '19:24:00'), 'HALF_DAY');    // 5h24m = 324 min
+  assert.notEqual(st('14:00:00', '19:25:00'), 'HALF_DAY'); // 5h25m = 325 min
 });
