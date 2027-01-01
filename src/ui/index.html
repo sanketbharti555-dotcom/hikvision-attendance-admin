@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hidden Vision — Admin Panel</title>
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"><span></span><span></span></div>
+
+  <main id="loginView" class="login-wrap">
+    <form id="loginForm" class="card login-card">
+      <div class="brand-mark">HV</div>
+      <h1>Admin Panel</h1>
+      <p class="muted">Hidden Vision · Attendance Management</p>
+      <label>Head / Admin Employee ID
+        <input id="employeeId" autocomplete="username" placeholder="e.g. TPC2402AB" required />
+      </label>
+      <label id="pwLabel" hidden>Password
+        <input id="password" type="password" autocomplete="current-password" />
+      </label>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="loginError" class="error" hidden></p>
+      <p class="muted small">Active heads/admins only. Password can be toggled on by the administrator.</p>
+    </form>
+  </main>
+
+  <main id="appView" hidden>
+    <header class="topbar">
+      <div class="identity">
+        <div class="avatar" id="adminAvatar">—</div>
+        <div>
+          <strong id="adminName">—</strong>
+          <div id="adminMeta" class="muted small">—</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="logoutBtn" type="button">Logout</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button data-tab="overview" class="on">Overview</button>
+      <button data-tab="rules">Attendance Rules</button>
+      <button data-tab="holidays">Holiday Calendar</button>
+      <button data-tab="special">Special Timing</button>
+      <button data-tab="reviews">Review Queue <span id="reviewBadge" class="badge warn" hidden>0</span></button>
+      <button data-tab="performance">Performance &amp; Ranking</button>
+      <button data-tab="leave">Leave</button>
+    </nav>
+
+    <div class="period-bar">
+      <label>Employee
+        <select id="employeeSelect"></select>
+      </label>
+      <label>Period
+        <select id="perfModeSelect">
+          <option value="month">Monthly</option>
+          <option value="year">Yearly</option>
+        </select>
+      </label>
+      <label>Year <select id="yearSelect"></select></label>
+      <label id="monthLabel">Month <select id="monthSelect"></select></label>
+      <button id="refreshBtn" type="button">↻ Refresh</button>
+      <span id="statusLine" class="muted small"></span>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section id="tab-overview" class="tab-panel">
+      <div class="carousel-section">
+        <button class="nav-btn prev" id="cardsPrev" type="button">‹</button>
+        <div class="cards" id="cards"></div>
+        <button class="nav-btn next" id="cardsNext" type="button">›</button>
+      </div>
+      <div class="carousel-foot"><div class="dots" id="cardDots"></div><span class="muted small">Swipe or click a card to filter</span></div>
+      <div id="filterChip" class="filter-chip" hidden></div>
+      <div class="card panel">
+        <h2>Employee Attendance Report <span id="reportMeta" class="muted small"></span></h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Status</th><th>First IN</th><th>Last OUT</th><th>Worked</th><th>Late</th><th>Early</th><th>OT</th><th>Rule</th><th></th></tr></thead>
+          <tbody id="reportBody"></tbody>
+        </table></div>
+      </div>
+      <div class="card panel" id="dayDetail" hidden>
+        <h2>Punch Timeline — <span id="detailDate"></span></h2>
+        <div id="timeline" class="timeline"></div>
+      </div>
+    </section>
+
+    <!-- RULES -->
+    <section id="tab-rules" class="tab-panel" hidden>
+      <div class="card panel">
+        <h2>Update Attendance Rules</h2>
+        <p class="muted small">Set punch-in, punch-out, tolerance and weekly off for any active employee. Special timings override these rules.</p>
+        <div class="form-grid">
+          <label>Employee <select id="ruleEmployee"></select></label>
+          <label>Punch In Time <input id="ruleIn" type="time" value="10:00" /></label>
+          <label>Punch Out Time <input id="ruleOut" type="time" value="19:00" /></label>
+          <label>Tolerance Mode
+            <select id="ruleMode"><option value="duration">Duration (min / hours)</option><option value="window">Time Window</option></select>
+          </label>
+          <label id="durLabel">Tolerance
+            <div class="inline"><input id="ruleTolerance" type="number" min="0" value="15" /><select id="ruleUnit"><option value="min">minutes</option><option value="hour">hours</option></select></div>
+          </label>
+          <label id="winStartLabel" hidden>Window From <input id="ruleWinStart" type="time" value="09:45" /></label>
+          <label id="winEndLabel" hidden>Window To <input id="ruleWinEnd" type="time" value="10:15" /></label>
+        </div>
+        <div class="weekly-off">
+          <span>Weekly Off:</span>
+          <div id="weeklyOffBoxes" class="day-boxes"></div>
+        </div>
+        <div class="actions"><button id="saveRuleBtn" class="primary" type="button">Save Rule</button><button id="deleteRuleBtn" type="button">Remove Rule</button></div>
+      </div>
+      <div class="card panel">
+        <h2>Saved Rules</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Employee ID</th><th>Name</th><th>Punch In</th><th>Punch Out</th><th>Tolerance</th><th>Weekly Off</th><th>Actions</th></tr></thead>
+          <tbody id="rulesBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- HOLIDAYS -->
+    <section id="tab-holidays" class="tab-panel" hidden>
+      <div class="card panel">
+        <h2>Holiday Calendar</h2>
+        <p class="muted small">Selected dates are excluded from working days and late/early calculations.</p>
+        <div class="inline cal-nav">
+          <button id="calPrev" type="button">‹</button><strong id="calTitle">—</strong><button id="calNext" type="button">›</button>
+        </div>
+        <div id="calendar" class="calendar"></div>
+        <div class="inline"><input id="holidayName" placeholder="Holiday name (e.g. Diwali)" /><button id="saveHolidaysBtn" class="primary" type="button">Save Selected</button><button id="clearHolidaysBtn" type="button">Clear All</button></div>
+        <p id="selectedDates" class="muted small"></p>
+      </div>
+    </section>
+
+    <!-- SPECIAL TIMING -->
+    <section id="tab-special" class="tab-panel" hidden>
+      <div class="card panel">
+        <h2>Special Timing</h2>
+        <p class="muted small">Override an employee's default rule for a weekday (e.g. Sunday 09:00–14:00) or a specific date. Takes priority over default rules.</p>
+        <div class="form-grid">
+          <label>Employee <select id="specialEmployee"></select></label>
+          <label>Match Type <select id="specialType"><option value="weekday">Weekday</option><option value="date">Specific Date</option></select></label>
+          <label id="specialWeekdayLabel">Day <select id="specialWeekday"></select></label>
+          <label id="specialDateLabel" hidden>Date <input id="specialDate" type="date" /></label>
+          <label>Punch In <input id="specialIn" type="time" value="09:00" /></label>
+          <label>Punch Out <input id="specialOut" type="time" value="14:00" /></label>
+        </div>
+        <div class="actions"><button id="saveSpecialBtn" class="primary" type="button">Add Special Timing</button></div>
+      </div>
+      <div class="card panel">
+        <h2>Saved Special Timings</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Employee ID</th><th>Name</th><th>Match</th><th>Punch In</th><th>Punch Out</th><th>Actions</th></tr></thead>
+          <tbody id="specialsBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- REVIEWS -->
+    <section id="tab-reviews" class="tab-panel" hidden>
+      <div class="card panel">
+        <h2>Review Queue — Employee Corrections</h2>
+        <p class="muted small">Approving updates D1 immediately and queues the same-format punch correction back to Google Sheet ATTENDANCE_LOGS.</p>
+        <div class="inline"><select id="reviewFilter"><option value="pending">Pending</option><option value="all">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select><button id="flushBtn" type="button">Flush Sheet Write-back</button></div>
+        <div id="reviewsList" class="review-list"></div>
+      </div>
+    </section>
+
+    <!-- PERFORMANCE -->
+    <section id="tab-performance" class="tab-panel" hidden>
+      <div class="card panel">
+        <h2>All Employees Performance <span id="perfMeta" class="muted small"></span></h2>
+        <div class="inline"><button id="perfRefreshBtn" type="button">↻ Recalculate</button><span class="muted small">Weights: Attendance 40 · Punctuality 25 · Efficiency 20 · KPI 15</span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Rank</th><th>Employee ID</th><th>Name</th><th>Department</th><th>Working Days</th><th>Present</th><th>Leave</th><th>Attendance %</th><th>Punctuality %</th><th>Efficiency %</th><th>KPI</th><th>Final Score</th></tr></thead>
+          <tbody id="perfBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- LEAVE -->
+    <section id="tab-leave" class="tab-panel" hidden>
+      <div class="card panel">
+        <h2>Leave Days</h2>
+        <p class="muted small">Approved leave days are excluded from working-day absence and counted in performance.</p>
+        <div class="form-grid">
+          <label>Employee <select id="leaveEmployee"></select></label>
+          <label>Date <input id="leaveDate" type="date" /></label>
+          <label>Leave Type <select id="leaveType"><option value="LEAVE">Leave</option><option value="SICK">Sick Leave</option><option value="CASUAL">Casual Leave</option><option value="PAID">Paid Leave</option></select></label>
+          <label>Reason <input id="leaveReason" placeholder="Optional" /></label>
+        </div>
+        <div class="actions"><button id="saveLeaveBtn" class="primary" type="button">Mark Leave</button></div>
+      </div>
+      <div class="card panel">
+        <h2>Leave Records</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Employee ID</th><th>Date</th><th>Type</th><th>Marked By</th><th>Reason</th><th></th></tr></thead>
+          <tbody id="leaveBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+  </main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

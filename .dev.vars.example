@@ -1,0 +1,6 @@
+JWT_SECRET=replace-with-random-secret
+ADMIN_KEY=replace-with-random-key
+ADMIN_PASSWORD_REQUIRED=false
+# GOOGLE_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
+# SHEET_WRITE_URL=https://script.google.com/macros/s/.../exec
+# SHEET_WRITE_TOKEN=optional-shared-secret

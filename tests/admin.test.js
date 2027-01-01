@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveDay } from '../src/shared/engine.js';
+import { DEFAULT_RULE, effectiveRule, workingDayCount, computePerformance, weekdayOf } from '../src/shared/rules.js';
+import { buildOperations } from '../src/worker/sheet-write.js';
+
+const date = '2026-12-06'; // Sunday
+const p = (t) => ({ date_time: `${date}T${t}+05:30` });
+
+test('duration tolerance automatically computes late minutes', () => {
+  const rule = { ...DEFAULT_RULE, punch_in: '10:00', punch_out: '19:00', tolerance_minutes: 30 };
+  const ctx = effectiveRule({ rule, date: '2026-12-01', holidays: new Set() });
+  assert.equal(ctx.policy.graceMinutes, 30);
+  const day = resolveDay({ date: '2026-12-01', punches: [
+    { date_time: '2026-12-01T10:45:00+05:30' }, { date_time: '2026-12-01T19:00:00+05:30' },
+  ], policy: ctx.policy });
+  assert.equal(day.lateByMinutes, 45);
+  assert.equal(day.lateMinutes, 15); // 45 - 30 min tolerance
+});
+
+test('time-window mode uses window start/end with zero grace', () => {
+  const rule = { ...DEFAULT_RULE, tolerance_mode: 'window', window_start: '09:30', window_end: '10:30', punch_out: '19:00' };
+  const ctx = effectiveRule({ rule, date: '2026-12-01', holidays: new Set() });
+  assert.equal(ctx.policy.shiftStart, '09:30');
+  assert.equal(ctx.policy.graceMinutes, 0);
+  assert.equal(ctx.source, 'WINDOW_RULE');
+});
+
+test('special timing overrides default rule by weekday and by specific date', () => {
+  const specials = [
+    { match_type: 'weekday', weekday: 0, punch_in: '09:00', punch_out: '14:00' },
+    { match_type: 'date', specific_date: date, punch_in: '11:00', punch_out: '16:00' },
+  ];
+  const ctx = effectiveRule({ rule: DEFAULT_RULE, specials, date, holidays: new Set() });
+  assert.equal(ctx.policy.shiftStart, '11:00');
+  assert.equal(ctx.source, 'SPECIAL_DATE');
+  const ctx2 = effectiveRule({ rule: DEFAULT_RULE, specials: [specials[0]], date, holidays: new Set() });
+  assert.equal(ctx2.policy.shiftStart, '09:00');
+  assert.equal(ctx2.source, 'SPECIAL_WEEKDAY');
+});
+
+test('holidays and weekly off are excluded from working days and late calc', () => {
+  assert.equal(weekdayOf(date), 0);
+  const holidays = new Set(['2026-12-25']);
+  const ctx = effectiveRule({ rule: DEFAULT_RULE, date: '2026-12-25', holidays });
+  assert.equal(ctx.isOffDay, true);
+  assert.equal(ctx.offReason, 'HOLIDAY');
+  const offDay = resolveDay({ date: '2026-12-25', punches: [
+    { date_time: '2026-12-25T15:00:00+05:30' }, { date_time: '2026-12-25T18:00:00+05:30' },
+  ], policy: ctx.policy, offDay: true });
+  assert.equal(offDay.lateMinutes, 0);
+  assert.equal(offDay.status, 'OFF_DAY_WORK');
+  // Dec 2026: 31 days - 4 Sundays (6,13,20,27) - 1 holiday = 26 working days
+  assert.equal(workingDayCount({ from: '2026-12-01', to: '2026-12-31', rule: DEFAULT_RULE, holidays }), 26);
+});
+
+test('performance scores and ranks are computed with weights', () => {
+  const days = [
+    { status: 'PRESENT', lateMinutes: 0, earlyMinutes: 0, otMinutes: 0 },
+    { status: 'LATE', lateMinutes: 20, earlyMinutes: 0, otMinutes: 60 },
+  ];
+  const s = computePerformance(days, { workingDays: 2, leaveDays: 0 });
+  assert.equal(s.presentDays, 2);
+  assert.equal(s.lateDays, 1);
+  assert.equal(s.attendance, 100);
+  assert.equal(s.punctuality, 50);
+  assert.ok(s.finalScore > 0 && s.finalScore <= 100);
+});
+
+test('buildOperations diffs approved pairs against raw punches', () => {
+  const raw = [{ date_time: `${date}T10:00:00+05:30`, event_type: '38' },
+               { date_time: `${date}T10:01:00+05:30`, event_type: '38' },
+               { date_time: `${date}T19:00:00+05:30`, event_type: '104' }];
+  const pairs = [{ in: `${date}T10:00:00+05:30`, out: `${date}T19:00:00+05:30` }];
+  const ops = buildOperations({ rawPunches: raw, pairs, employeeId: 'TPC2414AP', name: 'ARVIND PRAJAPATI', date });
+  assert.equal(ops.add.length, 0);
+  assert.equal(ops.remove.length, 1);
+  assert.equal(ops.remove[0].dateTime, `${date}T10:01:00+05:30`);
+});

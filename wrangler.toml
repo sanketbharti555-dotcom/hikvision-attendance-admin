@@ -1,0 +1,21 @@
+name = "hidden-vision-admin"
+main = "src/worker/index.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "src/ui"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# Shares the SAME private D1 database as the employee app — one source of truth.
+[[d1_databases]]
+binding = "DB"
+database_name = "attendance-db"
+database_id = "f32e0d3c-5b94-4be2-b0fc-afc8edbdcb1c"
+
+[triggers]
+crons = ["0 * * * *"] # retry pending Google Sheet write-backs
+
+# Secrets (never in this file):
+#   JWT_SECRET, ADMIN_KEY, ADMIN_PASSWORD_REQUIRED ("true"|"false")
+#   GOOGLE_SERVICE_ACCOUNT_JSON  OR  SHEET_WRITE_URL (+ SHEET_WRITE_TOKEN)
