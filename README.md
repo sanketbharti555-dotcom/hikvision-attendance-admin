@@ -1,6 +1,6 @@
-# Hidden Vision — Admin Web Application
+# Hikvision — Admin Web Application
 
-New admin-side application for Hidden Vision attendance. Public code, private data.
+New admin-side application for Hikvision attendance. Public code, private data.
 
 - **New Worker:** `hidden-vision-admin` (Cloudflare Pages/Workers + static edge UI).
 - **Same private D1:** `attendance-db` — shared with the employee app, single source of truth.
@@ -42,3 +42,14 @@ wrangler deploy
 ```
 
 See `docs/WRITE_BACK.md` for enabling Sheet write-back.
+
+---
+## Complete 3-Part Hikvision Attendance Architecture
+
+This repository is part of a 3-repository, zero-cost end-to-end attendance platform built by **Sanket Bharti**:
+
+1. **Stage 1 — Hardware-to-Cloud Bridge:** [hikvision-cloud-attendance-bridge](https://github.com/sanketbharti555-dotcom/hikvision-cloud-attendance-bridge) — Node.js HTTPS push bridge connecting Hikvision biometric hardware to Google Sheets (`ATTENDANCE_LOGS`) with no local PC or port forwarding.
+2. **Stage 2 — Employee Attendance Portal:** [hikvision-attendance-local](https://github.com/sanketbharti555-dotcom/hikvision-attendance-local) — Private-by-design Cloudflare Pages + Workers + D1 employee dashboard with hourly Google Sheets Cron sync.
+3. **Stage 3 — Admin Management & 2-Way Sync App:** [hikvision-attendance-admin](https://github.com/sanketbharti555-dotcom/hikvision-attendance-admin) — Cloudflare Workers + D1 admin portal for per-employee rules, holidays, performance rankings, and two-way correction write-back to Google Sheets.
+
+**Portfolio:** [sanketbharti555-dotcom.github.io](https://sanketbharti555-dotcom.github.io/)
