@@ -49,9 +49,32 @@ function periodQuery() {
   return $('perfModeSelect').value === 'year' ? `year=${year}` : `month=${year}-${pad(month)}`;
 }
 
+// Which global controls are meaningful on each tab
+const TAB_SCOPE = {
+  overview: { emp: true, period: true },
+  performance: { emp: false, period: true },
+  leave: { emp: false, period: true },
+  rules: { emp: false, period: false },
+  holidays: { emp: false, period: false },
+  special: { emp: false, period: false },
+  reviews: { emp: false, period: false },
+};
 function syncPeriodVisibility() {
-  $('monthLabel').hidden = $('perfModeSelect').value === 'year';
+  const scope = TAB_SCOPE[activeTab] || { emp: false, period: false };
+  $('empLabel').hidden = !scope.emp;
+  $('periodLabel').hidden = !scope.period;
+  $('yearLabel').hidden = !scope.period;
+  $('monthLabel').hidden = !scope.period || $('perfModeSelect').value === 'year';
 }
+
+// ---------- Theme ----------
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem('hv_theme', t);
+  $('themeBtn').textContent = t === 'light' ? '🌙 Dark' : '☀️ Light';
+}
+$('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+applyTheme(localStorage.getItem('hv_theme') === 'light' ? 'light' : 'dark');
 
 async function login(e) {
   e.preventDefault();
@@ -351,11 +374,20 @@ function rDate(id) {
 async function loadPerformance(force = false) {
   const data = await api(`/api/performance?${periodQuery()}${force ? '&refresh=1' : ''}`);
   $('perfMeta').textContent = `(${data.range.period})`;
-  $('perfBody').innerHTML = data.rows.map((r) => `<tr>
+  $('perfBody').innerHTML = data.rows.map((r) => `<tr class="perf-row" data-emp="${r.employee_id}" title="Open full personal dashboard">
     <td><strong>#${r.rank}</strong></td><td>${r.employee_id}</td><td>${r.name}</td><td>${r.department_id || '—'}</td>
     <td>${r.workingDays}</td><td>${r.presentDays}</td><td>${r.leaveDays}</td>
     <td>${r.attendance}%</td><td>${r.punctuality}%</td><td>${r.efficiency}%</td>
     <td>${r.kpi}</td><td><strong>${r.finalScore}</strong></td></tr>`).join('');
+  $('perfBody').querySelectorAll('.perf-row').forEach((tr) => tr.onclick = () => openPersonal(tr.dataset.emp));
+}
+
+// Open the full personal dashboard (same cards/report as Overview) for one employee
+async function openPersonal(empId) {
+  selectedEmp = empId;
+  $('employeeSelect').value = empId;
+  await loadTab('overview');
+  $('tab-overview').scrollIntoView({ behavior: 'smooth' });
 }
 
 async function loadLeave() {
@@ -376,6 +408,7 @@ async function loadTab(tab) {
   activeTab = tab;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
+  syncPeriodVisibility();
   if (tab === 'overview') await loadOverview();
   else if (tab === 'rules') await loadRules();
   else if (tab === 'holidays') await loadHolidays();

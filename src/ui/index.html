@@ -36,6 +36,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="themeBtn" type="button" title="Switch theme">☀️ Light</button>
         <button id="logoutBtn" type="button">Logout</button>
       </div>
     </header>
@@ -51,16 +52,16 @@
     </nav>
 
     <div class="period-bar">
-      <label>Employee
+      <label id="empLabel">Employee
         <select id="employeeSelect"></select>
       </label>
-      <label>Period
+      <label id="periodLabel">Period
         <select id="perfModeSelect">
           <option value="month">Monthly</option>
           <option value="year">Yearly</option>
         </select>
       </label>
-      <label>Year <select id="yearSelect"></select></label>
+      <label id="yearLabel">Year <select id="yearSelect"></select></label>
       <label id="monthLabel">Month <select id="monthSelect"></select></label>
       <button id="refreshBtn" type="button">↻ Refresh</button>
       <span id="statusLine" class="muted small"></span>
