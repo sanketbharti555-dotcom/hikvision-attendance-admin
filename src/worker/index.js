@@ -216,7 +216,8 @@ export default {
       // ---- Attendance Rules ----
       if (path === '/api/rules' && request.method === 'GET') {
         const rows = await env.DB.prepare('SELECT * FROM attendance_rules ORDER BY employee_id').all();
-        return json({ rules: rows.results || [] }, 200, CORS);
+        const roster = await activeRoster();
+        return json({ rules: (rows.results || []).filter((r) => roster.has(r.employee_id)) }, 200, CORS);
       }
       if (path === '/api/rules' && request.method === 'POST') {
         const { employeeId, punchIn, punchOut, toleranceMode, toleranceMinutes, windowStart, windowEnd, weeklyOff } = await request.json();
